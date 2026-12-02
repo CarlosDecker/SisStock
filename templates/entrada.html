@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Entrada de Estoque - SisStock{% endblock %}
+{% block content %}
+  <h1>Entrada de Estoque</h1>
+
+  <div id="aviso-local" class="flash erro" role="alert" style="display: none;"></div>
+
+  <div class="form-grid" style="align-items: center;">
+    <input type="text" id="ean-input" placeholder="Código EAN" maxlength="50" autofocus autocomplete="off"
+           data-url-produto="{{ url_for('api_produto') }}">
+    <span id="status-ean" style="font-size: 13px; color: var(--text-muted);">Aguardando bipagem...</span>
+    <input type="text" id="descricao-input" placeholder="Descrição/Nome" maxlength="150">
+    <input type="text" id="categoria-input" placeholder="Categoria" maxlength="50">
+    <input type="number" id="qtd-input" placeholder="Quantidade" min="1" style="width: 120px;">
+    <input type="number" id="minimo-input" placeholder="Estoque Mínimo" min="0" value="5" style="width: 140px;">
+    <input type="text" id="custo-input" placeholder="Custo unitário" style="width: 140px;">
+    <input type="text" id="venda-input" placeholder="Preço venda" style="width: 140px;">
+    <label id="confirmar-reativacao" hidden><input type="checkbox" id="reativar-input"> Reativar produto inativo</label>
+    <button type="button" id="btn-add-lote" class="btn-success">Adicionar à Lista</button>
+  </div>
+
+  <form id="busca-entrada" class="form-grid" data-url="{{ url_for('buscar_produtos_venda', inativos=1) }}">
+    <input type="search" name="q" placeholder="Buscar produto pela descrição" aria-label="Descrição do produto"
+           minlength="2" maxlength="150" required>
+    <button type="submit">Buscar produto</button>
+  </form>
+  <div id="resultado-entrada" class="form-grid" aria-live="polite"></div>
+
+  <h2 style="margin-top: 20px;">Lotes para Conferência</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>EAN</th>
+        <th>Descrição</th>
+        <th>Categoria</th>
+        <th>Qtd</th>
+        <th>Custo Unit.</th>
+        <th>Preço Venda</th>
+        <th>Ação</th>
+      </tr>
+    </thead>
+    <tbody id="lotes-corpo">
+      <tr id="lotes-vazio">
+        <td colspan="7">Nenhum lote adicionado para conferência.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <form method="post" action="{{ url_for('entrada') }}" id="form-registrar-lotes" class="form-grid campos-acoes" style="justify-content: flex-end;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="chave_envio" value="{{ chave_envio }}">
+    <input type="hidden" name="lotes_json" id="lotes-json">
+    <label>Data de recebimento (opcional) <input type="date" name="data_recebimento"></label>
+    <button type="submit" class="btn-success">Registrar Entrada</button>
+  </form>
+
+  <script src="{{ url_for('static', filename='produtos.js') }}"></script>
+  <script nonce="{{ nonce_csp }}">
+    const avisoLocal = document.getElementById("aviso-local");
+    const eanInput = document.getElementById("ean-input");
+    const statusEan = document.getElementById("status-ean");
+    const descricaoInput = document.getElementById("descricao-input");
+    const categoriaInput = document.getElementById("categoria-input");
+    const qtdInput = document.getElementById("qtd-input");
+    const minimoInput = document.getElementById("minimo-input");
+    const custoInput = document.getElementById("custo-input");
+    const vendaInput = document.getElementById("venda-input");
+    const btnAddLote = document.getElementById("btn-add-lote");
+    const lotesCorpo = document.getElementById("lotes-corpo");
+    const lotesJsonInput = document.getElementById("lotes-json");
+    const formRegistrar = document.getElementById("form-registrar-lotes");
+    const confirmarReativacao = document.getElementById("confirmar-reativacao");
+    const reativarInput = document.getElementById("reativar-input");
+
+    let lotes = [];
+    let consulta = null;
+
+    function mostrarAviso(msg) {
+      if (!msg) {
+        avisoLocal.style.display = "none";
+        avisoLocal.textContent = "";
+        return;
+      }
+      avisoLocal.textContent = msg;
+      avisoLocal.style.display = "block";
+    }
+
+    function limparCadastro() {
+      consulta = null;
+      for (const campo of [descricaoInput, categoriaInput, minimoInput, vendaInput]) campo.readOnly = false;
+      descricaoInput.value = "";
+      categoriaInput.value = "";
+      minimoInput.value = "5";
+      vendaInput.value = "";
+      qtdInput.value = "";
+      custoInput.value = "";
+      confirmarReativacao.hidden = true;
+      reativarInput.checked = false;
+      statusEan.textContent = "Aguardando bipagem...";
+      statusEan.style.color = "var(--text-muted)";
+    }
+
+    function consultarProdutoEntrada() {
+      const ean = eanInput.value.trim();
+      if (!ean) return Promise.resolve(null);
+      if (consulta?.ean === ean) return consulta.promessa;
+      const atual = { ean };
+      consulta = atual;
+      statusEan.textContent = "Consultando...";
+      statusEan.style.color = "var(--text-muted)";
+
+      atual.promessa = (async () => {
+        try {
+          const resp = await fetch(urlConsultaProduto(eanInput, ean, true));
+          if (!resp.ok || resp.redirected) throw new Error();
+          const data = await resp.json();
+          if (consulta !== atual || ean !== eanInput.value.trim()) return null;
+          if (data.encontrado) {
+            statusEan.textContent = `${data.ativo ? "Cadastrado" : "Inativo"} (Saldo físico: ${data.saldo_fisico} un)`;
+            statusEan.style.color = data.ativo ? "#2ecc71" : "#f39c12";
+            confirmarReativacao.hidden = data.ativo;
+            descricaoInput.value = data.descricao;
+            categoriaInput.value = data.categoria;
+            minimoInput.value = data.estoque_minimo;
+            vendaInput.value = Number(data.preco_venda).toFixed(2);
+            for (const campo of [descricaoInput, categoriaInput, minimoInput, vendaInput]) campo.readOnly = true;
+          } else {
+            statusEan.textContent = "Novo código";
+            statusEan.style.color = "#f39c12";
+          }
+          return data;
+        } catch {
+          if (consulta === atual) {
+            consulta = null;
+            statusEan.textContent = "Erro ao consultar o produto.";
+            statusEan.style.color = "#e74c3c";
+          }
+          return null;
+        }
+      })();
+      return atual.promessa;
+    }
+
+    eanInput.addEventListener("input", limparCadastro);
+    eanInput.addEventListener("blur", consultarProdutoEntrada);
+    eanInput.addEventListener("keydown", async (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const produto = await consultarProdutoEntrada();
+        if (produto) (produto.encontrado ? qtdInput : descricaoInput).focus();
+      }
+    });
+    iniciarBuscaProdutos(document.getElementById("busca-entrada"), document.getElementById("resultado-entrada"),
+      async (ean) => {
+        if (ean !== eanInput.value.trim()) {
+          eanInput.value = ean;
+          limparCadastro();
+        }
+        if (await consultarProdutoEntrada()) qtdInput.focus();
+      });
+
+    function renderLotes() {
+      lotesCorpo.innerHTML = "";
+      if (lotes.length === 0) {
+        lotesCorpo.innerHTML = '<tr id="lotes-vazio"><td colspan="7">Nenhum lote adicionado para conferência.</td></tr>';
+        return;
+      }
+
+      lotes.forEach((item, idx) => {
+        const linha = lotesCorpo.insertRow();
+        const valores = [item.ean, item.descricao, item.categoria, item.qtd,
+                         `R$ ${item.custo.toFixed(2)}`, `R$ ${item.venda.toFixed(2)}`];
+        valores.forEach((valor) => { linha.insertCell().textContent = valor; });
+        const remover = document.createElement("button");
+        remover.type = "button";
+        remover.className = "btn-del";
+        remover.textContent = "Remover";
+        remover.addEventListener("click", () => {
+          if (formRegistrar.getAttribute("aria-busy") === "true") return;
+          lotes.splice(idx, 1);
+          renderLotes();
+        });
+        linha.insertCell().appendChild(remover);
+      });
+    }
+
+    async function adicionarLote() {
+      if (formRegistrar.getAttribute("aria-busy") === "true") return;
+      mostrarAviso("");
+      const ean = eanInput.value.trim();
+      if (!ean) {
+        mostrarAviso("Informe o código do produto.");
+        eanInput.focus();
+        return;
+      }
+      const produto = await consultarProdutoEntrada();
+      if (!produto || ean !== eanInput.value.trim() || formRegistrar.getAttribute("aria-busy") === "true") return;
+      const descricao = descricaoInput.value.trim();
+      const categoria = categoriaInput.value.trim() || "Geral";
+      const qtd = quantidadeInteira(qtdInput.value);
+      const estoqueMinimo = quantidadeInteira(minimoInput.value, 0);
+      const custo = valorMonetario(custoInput.value);
+      const venda = valorMonetario(vendaInput.value);
+
+      if (!descricao) {
+        mostrarAviso("Informe a descrição do produto.");
+        descricaoInput.focus();
+        return;
+      }
+      if (!Number.isInteger(qtd) || !Number.isInteger(estoqueMinimo)) {
+        mostrarAviso("Use números inteiros na quantidade e no estoque mínimo.");
+        qtdInput.focus();
+        return;
+      }
+      if (![custo, venda].every((valor) => Number.isFinite(valor) && valor <= 99999999.99)) {
+        mostrarAviso("Informe custo e preço válidos com até duas casas decimais.");
+        custoInput.focus();
+        return;
+      }
+      if (produto.encontrado && !produto.ativo && !reativarInput.checked) {
+        mostrarAviso("Confirme a reativação do produto ou escolha outro código.");
+        reativarInput.focus();
+        return;
+      }
+
+      lotes.push({
+        ean,
+        descricao,
+        categoria,
+        qtd,
+        estoque_minimo: estoqueMinimo,
+        custo,
+        venda,
+        reativar: produto.encontrado && !produto.ativo && reativarInput.checked,
+      });
+
+      renderLotes();
+      eanInput.value = "";
+      limparCadastro();
+      eanInput.focus();
+    }
+
+    btnAddLote.addEventListener("click", adicionarLote);
+    vendaInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        adicionarLote();
+      }
+    });
+
+    iniciarEnvioLista(formRegistrar, lotesJsonInput, () => lotes, (msg) => {
+      mostrarAviso(msg);
+      if (msg) avisoLocal.scrollIntoView({ block: "nearest" });
+    }, "Adicione pelo menos um lote na lista antes de registrar.");
+  </script>
+{% endblock %}

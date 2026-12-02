@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Trocar senha - SisStock{% endblock %}
+{% block content %}
+  <div class="card" style="max-width: 420px; margin: 40px auto;">
+    <h1 style="margin-bottom: 16px;">Trocar senha temporária</h1>
+    <form method="post" action="{{ url_for('trocar_senha') }}" style="display: flex; flex-direction: column; gap: 12px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="password" name="senha" placeholder="Nova senha" aria-label="Nova senha"
+             autocomplete="new-password" minlength="8" maxlength="128" required autofocus>
+      <input type="password" name="confirmacao" placeholder="Confirme a nova senha" aria-label="Confirme a nova senha"
+             autocomplete="new-password" minlength="8" maxlength="128" required>
+      <button type="submit">Salvar senha</button>
+    </form>
+  </div>
+{% endblock %}

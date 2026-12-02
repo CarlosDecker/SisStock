@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Estoque - SisStock{% endblock %}
+{% block content %}
+  <div class="barra-acoes">
+    <h1>Estoque</h1>
+    {% if session.get("usuario_perfil") in ("Administrador", "Proprietário") %}
+      <a class="btn-link btn-success" href="{{ url_for('entrada') }}">Entrada de mercadorias</a>
+    {% endif %}
+  </div>
+
+  <form method="get" action="{{ url_for('estoque') }}" class="form-grid">
+    <input type="search" name="q" value="{{ termo }}" placeholder="Descrição, código ou categoria"
+           aria-label="Buscar por descrição, código ou categoria" maxlength="150">
+    <select name="categoria" aria-label="Filtrar por categoria" data-atualizacao="categorias">
+      <option value="">Todas as categorias</option>
+      {% for opcao in categorias %}
+        <option value="{{ opcao }}"{% if categoria == opcao %} selected{% endif %}>{{ opcao }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Buscar</button>
+    {% if termo or categoria %}
+      <a class="btn-link" href="{{ url_for('estoque') }}">Limpar filtros</a>
+    {% endif %}
+  </form>
+
+  <div data-atualizacao="estoque">
+  <div class="tabela-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Código</th>
+          <th scope="col">Descrição</th>
+          <th scope="col">Categoria</th>
+          <th scope="col">Saldo físico</th>
+          <th scope="col">Reservado</th>
+          <th scope="col">Disponível</th>
+          <th scope="col">Preço de venda</th>
+          <th scope="col">Situação</th>
+          {% if session.get("usuario_perfil") in ("Administrador", "Proprietário") %}<th scope="col">Ações</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for produto in produtos %}
+          <tr>
+            <td>{{ produto.codigo_barras }}</td>
+            <td>{{ produto.descricao }}</td>
+            <td>{{ produto.categoria }}</td>
+            <td>{{ produto.fisico }}</td>
+            <td>{{ produto.reservado }}</td>
+            <td>{{ produto.disponivel if produto.status else 0 }}</td>
+            <td>R$ {{ "%.2f"|format(produto.preco_venda) }}</td>
+            <td>{{ "Ativo" if produto.status else "Inativo" }}</td>
+            {% if session.get("usuario_perfil") in ("Administrador", "Proprietário") %}
+              <td>{% if produto.status %}<a class="btn-link" href="{{ url_for('editar', codigo=produto.codigo_barras) }}">Gerenciar</a>{% endif %}</td>
+            {% endif %}
+          </tr>
+        {% else %}
+          <tr><td colspan="{{ 9 if session.get('usuario_perfil') in ('Administrador', 'Proprietário') else 8 }}">Nenhum produto encontrado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagina > 1 or tem_proxima %}
+    <nav class="form-grid" aria-label="Paginação do estoque">
+      {% if pagina > 1 %}
+        <a class="btn-link" href="{{ url_for('estoque', q=termo, categoria=categoria, pagina=pagina-1) }}">Anterior</a>
+      {% endif %}
+      <span class="pagina-atual">Página {{ pagina }}</span>
+      {% if tem_proxima %}
+        <a class="btn-link" href="{{ url_for('estoque', q=termo, categoria=categoria, pagina=pagina+1) }}">Próxima</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+  </div>
+{% endblock %}

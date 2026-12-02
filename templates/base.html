@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}SisStock{% endblock %}</title>
+  <script nonce="{{ nonce_csp }}">
+    const temaSalvo = localStorage.getItem("sisstock-theme");
+    if (temaSalvo === "light") {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body{% if session.get("usuario_id") %}
+  data-url-estado="{{ url_for('estado_sessao') }}"
+  data-url-atividade="{{ url_for('atividade_sessao') }}"
+  data-url-login="{{ url_for('login') }}"
+  data-csrf="{{ csrf_token() }}"
+  {% if g.versao_estoque and not session.get("senha_temporaria") %}data-versao-estoque="{{ g.versao_estoque }}"{% endif %}
+  {% if request.endpoint == "dashboard" %}data-painel-estoque="1"{% endif %}
+{% endif %}>
+  <header class="topbar">
+    <div class="brand">SisStock</div>
+    <nav class="nav">
+      {% if session.get("usuario_id") %}
+        {% if not session.get("senha_temporaria") %}
+          {% if session.get("usuario_perfil") in ("Administrador", "Proprietário") %}
+            <a href="{{ url_for('dashboard') }}">Resumo</a>
+            <a href="{{ url_for('relatorios') }}">Relatórios</a>
+          {% endif %}
+          <a href="{{ url_for('estoque') }}">Estoque</a>
+          {% if session.get("usuario_perfil") in ("Administrador", "Proprietário") %}
+            <a href="{{ url_for('entrada') }}">Entrada</a>
+            <a href="{{ url_for('usuarios') }}">Usuários</a>
+          {% endif %}
+          <a href="{{ url_for('pedidos') }}">Pedidos</a>
+          <a href="{{ url_for('venda') }}" class="btn-danger">Saída/Venda</a>
+        {% endif %}
+        <span style="font-size: 13px; color: var(--text-muted);">
+          {{ session.get("usuario_login") }} ({{ session.get("usuario_perfil") }})
+        </span>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn-sair">Sair</button>
+        </form>
+      {% endif %}
+      <button type="button" id="btn-theme" class="btn-theme">☀️ Claro</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    {% if not g.atualizacao_automatica %}
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for categoria, msg in messages %}
+          <div class="flash {{ categoria }}">{{ msg }}</div>
+        {% endfor %}
+      {% endwith %}
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <script nonce="{{ nonce_csp }}">
+    const btnTheme = document.getElementById("btn-theme");
+    const root = document.documentElement;
+
+    function atualizarTextoBotao() {
+      const isLight = root.getAttribute("data-theme") === "light";
+      btnTheme.textContent = isLight ? "🌙 Escuro" : "☀️ Claro";
+    }
+
+    atualizarTextoBotao();
+
+    btnTheme.addEventListener("click", () => {
+      const isLight = root.getAttribute("data-theme") === "light";
+      if (isLight) {
+        root.removeAttribute("data-theme");
+        localStorage.setItem("sisstock-theme", "dark");
+      } else {
+        root.setAttribute("data-theme", "light");
+        localStorage.setItem("sisstock-theme", "light");
+      }
+      atualizarTextoBotao();
+    });
+  </script>
+  {% if session.get("usuario_id") %}
+    <script src="{{ url_for('static', filename='sessao.js') }}" defer></script>
+  {% endif %}
+</body>
+</html>

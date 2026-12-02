@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Relatórios - SisStock{% endblock %}
+{% block content %}
+  <h1>Movimentações de estoque</h1>
+  <form method="get" action="{{ url_for('relatorios') }}" class="form-grid campos-acoes">
+    <label>De <input type="date" name="inicio" value="{{ filtros.inicio or '' }}"></label>
+    <label>Até <input type="date" name="fim" value="{{ filtros.fim or '' }}"></label>
+    <label>Produto <input type="search" name="q" placeholder="Descrição ou código" value="{{ filtros.termo }}" maxlength="150"></label>
+    <label>Categoria
+      <select name="categoria">
+        <option value="">Todas</option>
+        {% for categoria in categorias %}
+          <option value="{{ categoria }}"{% if filtros.categoria == categoria %} selected{% endif %}>{{ categoria }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Filtrar</button>
+    {% if filtros.inicio or filtros.fim or filtros.termo or filtros.categoria %}
+      <a class="btn-link" href="{{ url_for('relatorios') }}">Limpar filtros</a>
+    {% endif %}
+  </form>
+
+  <form method="post" action="{{ url_for('relatorios') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="inicio" value="{{ filtros.inicio or '' }}">
+    <input type="hidden" name="fim" value="{{ filtros.fim or '' }}">
+    <input type="hidden" name="q" value="{{ filtros.termo }}">
+    <input type="hidden" name="categoria" value="{{ filtros.categoria }}">
+    <button type="submit" class="btn-success">Exportar resultados em CSV</button>
+  </form>
+
+  <div class="tabela-scroll">
+    <table>
+      <thead>
+        <tr><th>Data</th><th>Movimento</th><th>Produto</th><th>Qtd.</th><th>Custo</th><th>Receita</th><th>Lucro</th></tr>
+      </thead>
+      <tbody>
+        {% for m in movimentos %}
+          <tr>
+            <td>{{ m.data.strftime('%d/%m/%Y %H:%M') }}</td>
+            <td>{{ m.tipo }}<br>{{ m.referencia }}{% if m.detalhe %}<br>{{ m.detalhe }}{% endif %}</td>
+            <td>{{ m.descricao }}<br>{{ m.codigo_barras }} · {{ m.categoria }}</td>
+            <td>{{ '%+d'|format(m.qtd) }}</td>
+            <td>R$ {{ '%.2f'|format(m.custo) }}</td>
+            <td>{{ ('R$ %.2f'|format(m.receita)) if m.receita is not none else '—' }}</td>
+            <td>{{ ('R$ %.2f'|format(m.lucro)) if m.lucro is not none else '—' }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7">Nenhuma movimentação encontrada.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagina > 1 or tem_proxima %}
+    <nav class="form-grid" aria-label="Paginação das movimentações">
+      {% if pagina > 1 %}
+        <a class="btn-link" href="{{ url_for('relatorios', inicio=filtros.inicio, fim=filtros.fim, q=filtros.termo, categoria=filtros.categoria, pagina=pagina-1) }}">Anterior</a>
+      {% endif %}
+      <span class="pagina-atual">Página {{ pagina }}</span>
+      {% if tem_proxima %}
+        <a class="btn-link" href="{{ url_for('relatorios', inicio=filtros.inicio, fim=filtros.fim, q=filtros.termo, categoria=filtros.categoria, pagina=pagina+1) }}">Próxima</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+{% endblock %}

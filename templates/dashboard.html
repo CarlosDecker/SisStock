@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Resumo - SisStock{% endblock %}
+{% block content %}
+  <h1>Resumo do Estoque</h1>
+  <form method="get" action="{{ url_for('dashboard') }}" class="form-grid campos-acoes" data-atualizacao="periodo-painel">
+    <label>De <input type="date" name="inicio" value="{{ inicio }}" max="{{ hoje }}" required></label>
+    <label>Até <input type="date" name="fim" value="{{ fim }}" max="{{ hoje }}" required></label>
+    <button type="submit">Aplicar período aos indicadores</button>
+  </form>
+  <div data-atualizacao="resumo">
+  <div class="cards">
+    <div class="card">
+      <h3>Produtos cadastrados</h3>
+      <p style="color: #3b8ed0;">{{ metricas.total_cadastrados }}</p>
+      <small>{{ metricas.total }} ativos</small>
+    </div>
+    <div class="card">
+      <h3>Sem estoque disponível</h3>
+      <p style="color: #e74c3c;">{{ metricas.zerados }}</p>
+    </div>
+    <div class="card">
+      <h3>Custo em Estoque</h3>
+      <p style="color: #f39c12;">R$ {{ "%.2f"|format(metricas.estoque) }}</p>
+    </div>
+    <div class="card">
+      <h3>Receita no período</h3>
+      <p style="color: #2ecc71;">R$ {{ "%.2f"|format(metricas.vendido) }}</p>
+    </div>
+    <div class="card">
+      <h3>Estoque crítico</h3>
+      <p style="color: #f39c12;">{{ metricas.criticos }}</p>
+    </div>
+    <div class="card">
+      <h3>Custo das vendas no período</h3>
+      <p>R$ {{ "%.2f"|format(metricas.custo_vendas) }}</p>
+    </div>
+    <div class="card">
+      <h3>Lucro bruto no período</h3>
+      <p>R$ {{ "%.2f"|format(metricas.lucro) }}</p>
+    </div>
+    <div class="card">
+      <h3>Ticket médio no período</h3>
+      <p>R$ {{ "%.2f"|format(metricas.ticket_medio) }}</p>
+    </div>
+  </div>
+
+  <h2 style="margin-top: 24px;">Movimentações de hoje</h2>
+  <div class="cards">
+    <div class="card"><h3>Unidades recebidas</h3><p>{{ indicadores.entradas_hoje }}</p></div>
+    <div class="card"><h3>Unidades vendidas</h3><p>{{ indicadores.saidas_hoje }}</p></div>
+    <div class="card"><h3>Ajustes realizados</h3><p>{{ indicadores.ajustes_hoje }}</p></div>
+  </div>
+
+  <h2 style="margin-top: 24px;">Movimentações no período</h2>
+  <div class="cards">
+    <div class="card"><h3>Unidades recebidas</h3><p>{{ indicadores.entradas }}</p></div>
+    <div class="card"><h3>Unidades vendidas</h3><p>{{ indicadores.saidas }}</p></div>
+    <div class="card"><h3>Ajustes realizados</h3><p>{{ indicadores.ajustes }}</p></div>
+    <div class="card">
+      <h3>Giro estimado</h3>
+      <p>{{ ('%.2f ×'|format(indicadores.giro)) if indicadores.giro is not none else '—' }}</p>
+    </div>
+  </div>
+  <p class="texto-auxiliar">Giro estimado em unidades vendidas sobre a média do saldo físico no início e no fim do período.</p>
+
+  <div class="cards rankings">
+    {% for titulo, itens, margem in [
+      ('Mais vendidos', indicadores.mais_vendidos, false),
+      ('Menor saída', indicadores.menor_saida, false),
+      ('Mais rentáveis', indicadores.mais_rentaveis, true)
+    ] %}
+      <section class="card">
+        <h3>{{ titulo }} no período</h3>
+        <table>
+          <thead><tr><th>Produto</th><th>{{ "Margem" if margem else "Unidades" }}</th></tr></thead>
+          <tbody>
+            {% for item in itens %}
+              <tr><td>{{ item.descricao }}<br>{{ item.codigo_barras }}</td><td>{{ ('%.2f%%'|format(item.margem)) if margem else item.unidades }}</td></tr>
+            {% else %}
+              <tr><td colspan="2">Nenhum resultado no período.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    {% endfor %}
+  </div>
+
+  <h2 style="margin-top: 24px;">Alertas de estoque</h2>
+  <div class="tabela-scroll">
+    <table>
+      <thead><tr><th>Produto</th><th>Código</th><th>Disponível</th><th>Estoque mínimo</th><th>Situação</th></tr></thead>
+      <tbody>
+        {% for alerta in metricas.alertas %}
+          <tr>
+            <td><a class="btn-link" href="{{ url_for('editar', codigo=alerta.codigo_barras) }}">{{ alerta.descricao }}</a></td>
+            <td>{{ alerta.codigo_barras }}</td><td>{{ alerta.disponivel }}</td><td>{{ alerta.estoque_minimo }}</td>
+            <td class="{{ 'alerta-zerado' if alerta.disponivel <= 0 else 'alerta-critico' }}">
+              {{ "Sem saldo" if alerta.disponivel <= 0 else "No mínimo ou abaixo" }}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5">Nenhum alerta nesta página.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagina > 1 or tem_proxima %}
+    <nav class="form-grid" aria-label="Paginação dos alertas">
+      {% if pagina > 1 %}<a class="btn-link" href="{{ url_for('dashboard', pagina=pagina-1, inicio=inicio, fim=fim) }}">Anterior</a>{% endif %}
+      <span class="pagina-atual">Página {{ pagina }}</span>
+      {% if tem_proxima %}<a class="btn-link" href="{{ url_for('dashboard', pagina=pagina+1, inicio=inicio, fim=fim) }}">Próxima</a>{% endif %}
+    </nav>
+  {% endif %}
+
+  <div class="barra-acoes" style="margin-top: 24px;">
+    <h2>Auditoria recente</h2>
+    <a class="btn-link" href="{{ url_for('auditoria') }}">Histórico de auditoria</a>
+  </div>
+  <div class="tabela-scroll">
+    <table>
+      <thead><tr><th>Data</th><th>Usuário</th><th>Ação</th></tr></thead>
+      <tbody>
+        {% for _, usuario, acao, data, recurso, resultado in logs %}
+          <tr><td>{{ data.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ usuario }}</td><td>{{ acao }}</td></tr>
+        {% else %}
+          <tr><td colspan="3">Nenhum registro de auditoria.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  </div>
+{% endblock %}

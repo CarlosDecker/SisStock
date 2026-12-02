@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Pedidos - SisStock{% endblock %}
+{% block content %}
+  <div class="barra-acoes">
+    <h1>Pedidos</h1>
+    <a class="btn-link btn-success" href="{{ url_for('venda') }}">Registrar pedido</a>
+  </div>
+
+  <div data-atualizacao="pedidos">
+  <div class="tabela-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Pedido</th>
+          <th scope="col">Itens e valor</th>
+          <th scope="col">Registrado por</th>
+          <th scope="col">Prazo para confirmar</th>
+          <th scope="col">Situação</th>
+          <th scope="col">Pagamento</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for pedido in pedidos %}
+          <tr>
+            <td>
+              #{{ pedido.id }}
+              {% if pedido.referencia %}<br>{{ pedido.referencia }}{% endif %}
+            </td>
+            <td>
+              <details data-pedido="{{ pedido.id }}">
+                <summary>R$ {{ "%.2f"|format(pedido.total) }}</summary>
+                <ul>
+                  {% for item in pedido.lista %}<li>{{ item }}</li>{% endfor %}
+                </ul>
+              </details>
+            </td>
+            <td>{{ pedido.registrado_por }}<br>{{ pedido.registrado_em.astimezone().strftime('%d/%m/%Y %H:%M') }}</td>
+            <td>{{ pedido.expira_em.astimezone().strftime('%d/%m/%Y %H:%M') }}</td>
+            <td>{{ pedido.situacao }}</td>
+            <td>
+              {% if pedido.situacao == "Aguardando pagamento" %}
+                <form method="post" action="{{ url_for('confirmar_pedido', id_pedido=pedido.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn-success">Confirmar pagamento</button>
+                </form>
+              {% elif pedido.id_venda %}
+                {{ pedido.confirmado_por }}<br>{{ pedido.confirmado_em.astimezone().strftime('%d/%m/%Y %H:%M') }}
+                <br>Venda #{{ pedido.id_venda }}
+              {% else %}
+                —
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6">Nenhum pedido encontrado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagina > 1 or tem_proxima %}
+    <nav class="form-grid" aria-label="Paginação dos pedidos">
+      {% if pagina > 1 %}
+        <a class="btn-link" href="{{ url_for('pedidos', pagina=pagina-1) }}">Anterior</a>
+      {% endif %}
+      <span class="pagina-atual">Página {{ pagina }}</span>
+      {% if tem_proxima %}
+        <a class="btn-link" href="{{ url_for('pedidos', pagina=pagina+1) }}">Próxima</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+  </div>
+{% endblock %}

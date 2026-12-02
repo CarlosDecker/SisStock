@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Auditoria - SisStock{% endblock %}
+{% block content %}
+  <div class="barra-acoes">
+    <h1>Histórico de auditoria</h1>
+    <a class="btn-link" href="{{ url_for('dashboard') }}">Voltar ao resumo</a>
+  </div>
+  <form method="get" action="{{ url_for('auditoria') }}" class="form-grid campos-acoes">
+    <label>De <input type="date" name="inicio" value="{{ inicio or '' }}"></label>
+    <label>Até <input type="date" name="fim" value="{{ fim or '' }}"></label>
+    <button type="submit">Filtrar</button>
+    {% if inicio or fim %}
+      <a class="btn-link" href="{{ url_for('auditoria') }}">Limpar filtros</a>
+    {% endif %}
+  </form>
+  <div class="tabela-scroll">
+    <table>
+      <thead><tr><th scope="col">Data</th><th scope="col">Usuário</th><th scope="col">Ação</th><th scope="col">Recurso</th><th scope="col">Resultado</th></tr></thead>
+      <tbody>
+        {% for _, usuario, acao, data, recurso, resultado in logs %}
+          <tr><td>{{ data.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ usuario }}</td><td>{{ acao }}</td><td>{{ recurso or '—' }}</td><td>{{ resultado|capitalize if resultado else '—' }}</td></tr>
+        {% else %}
+          <tr><td colspan="5">Nenhum registro de auditoria encontrado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagina > 1 or tem_proxima %}
+    <nav class="form-grid" aria-label="Paginação da auditoria">
+      {% if pagina > 1 %}
+        <a class="btn-link" href="{{ url_for('auditoria', inicio=inicio, fim=fim, pagina=pagina-1) }}">Anterior</a>
+      {% endif %}
+      <span class="pagina-atual">Página {{ pagina }}</span>
+      {% if tem_proxima %}
+        <a class="btn-link" href="{{ url_for('auditoria', inicio=inicio, fim=fim, pagina=pagina+1) }}">Próxima</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+{% endblock %}

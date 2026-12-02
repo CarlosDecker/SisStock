@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+{% block title %}Saída / Venda - SisStock{% endblock %}
+{% block content %}
+  <h1>Frente de Caixa (Saída)</h1>
+
+  <div id="aviso-local" class="flash erro" role="alert" style="display: none;"></div>
+
+  <div class="form-grid" style="align-items: center;">
+    <input type="text" id="ean-input" placeholder="Código EAN" autofocus autocomplete="off"
+           data-url-produto="{{ url_for('api_produto') }}">
+    <span id="info-produto" style="font-size: 14px; color: var(--text-muted);">Aguardando bipagem...</span>
+    <input type="number" id="qtd-input" placeholder="Quantidade" min="1" value="1" style="width: 120px;">
+    <input type="text" id="preco-input" placeholder="Valor unitário" style="width: 150px;">
+    <button type="button" id="btn-add" class="btn-success">Adicionar ao Carrinho</button>
+  </div>
+
+  <form id="busca-descricao" class="form-grid" data-url="{{ url_for('buscar_produtos_venda') }}">
+    <input type="search" name="q" placeholder="Buscar produto por descrição" aria-label="Descrição do produto"
+           minlength="2" maxlength="150" required>
+    <button type="submit">Buscar produto</button>
+  </form>
+  <div id="resultados-busca" class="form-grid" aria-live="polite"></div>
+
+  <h2 style="margin-top: 20px;">Carrinho</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>EAN</th>
+        <th>Descrição</th>
+        <th>Qtd</th>
+        <th>Val. Unitário</th>
+        <th>Subtotal</th>
+        <th>Ação</th>
+      </tr>
+    </thead>
+    <tbody id="carrinho-corpo">
+      <tr id="carrinho-vazio">
+        <td colspan="6">Nenhum item adicionado ao carrinho.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <form method="post" action="{{ url_for('venda') }}" id="form-finalizar" class="barra-acoes" style="margin-top: 16px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="chave_envio" value="{{ chave_envio }}">
+    <input type="hidden" name="itens_json" id="itens-json">
+    <strong style="font-size: 20px; color: #2ecc71;">Total: R$ <span id="total-carrinho">0.00</span></strong>
+    <div class="form-grid">
+      <input type="text" name="referencia" maxlength="100" placeholder="Referência do pedido (opcional)"
+             aria-label="Referência do pedido (opcional)">
+      <button type="submit" name="acao" value="reservar" class="btn-warn">Reservar por 24 horas</button>
+      <button type="submit" name="acao" value="vender" class="btn-del">Finalizar Venda</button>
+    </div>
+  </form>
+
+  <div data-atualizacao="produtos-venda">
+  <div class="barra-acoes" style="margin-top: 24px;">
+    <h2>Produtos para Venda</h2>
+    {% if tem_mais_produtos %}
+      <a class="btn-link" href="{{ url_for('estoque') }}">Ver estoque completo</a>
+    {% endif %}
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>EAN</th>
+        <th>Descrição</th>
+        <th>Estoque Disp.</th>
+        <th>Preço Padrão</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in produtos %}
+        <tr>
+          <td>{{ p.codigo_barras }}</td>
+          <td>{{ p.descricao }}</td>
+          <td>{{ p.disponivel }}</td>
+          <td>R$ {{ "%.2f"|format(p.preco_venda) }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4">Nenhum produto cadastrado para venda.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <script src="{{ url_for('static', filename='produtos.js') }}"></script>
+  <script nonce="{{ nonce_csp }}">
+    const avisoLocal = document.getElementById("aviso-local");
+    const eanInput = document.getElementById("ean-input");
+    const infoProduto = document.getElementById("info-produto");
+    const qtdInput = document.getElementById("qtd-input");
+    const precoInput = document.getElementById("preco-input");
+    const btnAdd = document.getElementById("btn-add");
+    const corpo = document.getElementById("carrinho-corpo");
+    const totalEl = document.getElementById("total-carrinho");
+    const itensJsonInput = document.getElementById("itens-json");
+    const formFinalizar = document.getElementById("form-finalizar");
+    const buscaDescricao = document.getElementById("busca-descricao");
+    const resultadosBusca = document.getElementById("resultados-busca");
+
+    let produtoAtual = null;
+    let precoAjustado = false;
+    let atualizacaoProduto = 0;
+    let carrinho = [];
+
+    function mostrarAviso(msg) {
+      if (!msg) {
+        avisoLocal.style.display = "none";
+        avisoLocal.textContent = "";
+        return;
+      }
+      avisoLocal.textContent = msg;
+      avisoLocal.style.display = "block";
+    }
+
+    function selecionarProduto(data) {
+      produtoAtual = data;
+      precoAjustado = false;
+      eanInput.value = data.ean;
+      infoProduto.textContent = `${data.descricao} | Saldo: ${data.saldo} un`;
+      infoProduto.style.color = data.saldo > 0 ? "#2ecc71" : "#e74c3c";
+      precoInput.value = data.preco_venda.toFixed(2);
+    }
+
+    let consultaEAN = null;
+
+    function limparProduto() {
+      consultaEAN = null;
+      produtoAtual = null;
+      precoAjustado = false;
+      precoInput.value = "";
+      infoProduto.textContent = "Aguardando bipagem...";
+      infoProduto.style.color = "var(--text-muted)";
+    }
+
+    function buscarEan() {
+      const ean = eanInput.value.trim();
+      if (!ean) return Promise.resolve(null);
+      if (produtoAtual?.ean === ean) return Promise.resolve(produtoAtual);
+      if (consultaEAN?.ean === ean) return consultaEAN.promessa;
+
+      const consulta = { ean };
+      consultaEAN = consulta;
+      infoProduto.textContent = "Buscando...";
+      consulta.promessa = (async () => {
+        try {
+          const resp = await fetch(urlConsultaProduto(eanInput, ean));
+          if (!resp.ok || resp.redirected) throw new Error();
+          const data = await resp.json();
+          if (consulta !== consultaEAN || ean !== eanInput.value.trim()) return null;
+          if (data.encontrado) {
+            selecionarProduto(data);
+            return data;
+          }
+          infoProduto.textContent = "Produto não encontrado no estoque.";
+          infoProduto.style.color = "#e74c3c";
+          return null;
+        } catch {
+          if (consulta === consultaEAN) {
+            infoProduto.textContent = "Erro ao consultar produto.";
+            infoProduto.style.color = "#e74c3c";
+          }
+          return null;
+        } finally {
+          if (consulta === consultaEAN) consultaEAN = null;
+        }
+      })();
+      return consulta.promessa;
+    }
+
+    iniciarBuscaProdutos(buscaDescricao, resultadosBusca, async (ean) => {
+      if (ean !== eanInput.value.trim()) {
+        eanInput.value = ean;
+        limparProduto();
+      }
+      if (await buscarEan()) qtdInput.focus();
+    });
+    eanInput.addEventListener("input", limparProduto);
+    precoInput.addEventListener("input", () => { precoAjustado = true; });
+    eanInput.addEventListener("blur", buscarEan);
+    eanInput.addEventListener("keydown", async (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (await buscarEan()) qtdInput.focus();
+      }
+    });
+
+    document.addEventListener("estoque-atualizado", async () => {
+      const anterior = produtoAtual;
+      if (!anterior) return;
+      const consulta = ++atualizacaoProduto;
+      try {
+        const resp = await fetch(urlConsultaProduto(eanInput, anterior.ean), {
+          headers: { "X-Atualizar-Estoque": "1" },
+        });
+        if (!resp.ok || resp.redirected) return;
+        const data = await resp.json();
+        if (consulta !== atualizacaoProduto || produtoAtual !== anterior || eanInput.value.trim() !== anterior.ean) return;
+        if (data.encontrado) {
+          produtoAtual = data;
+          infoProduto.textContent = `${data.descricao} | Saldo: ${data.saldo} un`;
+          infoProduto.style.color = data.saldo > 0 ? "#2ecc71" : "#e74c3c";
+          if (!precoAjustado) precoInput.value = data.preco_venda.toFixed(2);
+        } else {
+          limparProduto();
+          infoProduto.textContent = "Produto indisponível.";
+          infoProduto.style.color = "#e74c3c";
+        }
+      } catch {
+        // O saldo volta a ser consultado na próxima atualização.
+      }
+    });
+
+    function renderCarrinho() {
+      corpo.innerHTML = "";
+      if (carrinho.length === 0) {
+        corpo.innerHTML = '<tr id="carrinho-vazio"><td colspan="6">Nenhum item adicionado ao carrinho.</td></tr>';
+        totalEl.textContent = "0.00";
+        return;
+      }
+
+      let total = 0;
+      carrinho.forEach((item, idx) => {
+        const subtotal = item.qtd * item.preco_unitario;
+        total += subtotal;
+        const linha = corpo.insertRow();
+        const valores = [item.ean, item.descricao, item.qtd,
+                         `R$ ${item.preco_unitario.toFixed(2)}`, `R$ ${subtotal.toFixed(2)}`];
+        valores.forEach((valor) => { linha.insertCell().textContent = valor; });
+        const remover = document.createElement("button");
+        remover.type = "button";
+        remover.className = "btn-del";
+        remover.textContent = "Remover";
+        remover.addEventListener("click", () => {
+          if (formFinalizar.getAttribute("aria-busy") === "true") return;
+          carrinho.splice(idx, 1);
+          renderCarrinho();
+        });
+        linha.insertCell().appendChild(remover);
+      });
+      totalEl.textContent = total.toFixed(2);
+    }
+
+    async function adicionarItem() {
+      if (formFinalizar.getAttribute("aria-busy") === "true") return;
+      mostrarAviso("");
+      const ean = eanInput.value.trim();
+
+      if (!ean) {
+        mostrarAviso("Informe o código EAN.");
+        eanInput.focus();
+        return;
+      }
+      if (produtoAtual?.ean !== ean) await buscarEan();
+      if (eanInput.value.trim() !== ean || formFinalizar.getAttribute("aria-busy") === "true") return;
+      if (produtoAtual?.ean !== ean) {
+        mostrarAviso("Produto não identificado no estoque.");
+        eanInput.focus();
+        return;
+      }
+      const qtd = quantidadeInteira(qtdInput.value);
+      const precoStr = precoInput.value.trim();
+      const preco = precoStr ? valorMonetario(precoStr) : produtoAtual.preco_venda;
+      if (!Number.isInteger(qtd)) {
+        mostrarAviso("Informe uma quantidade válida.");
+        qtdInput.focus();
+        return;
+      }
+      if (!Number.isFinite(preco) || preco < 0 || preco > 99999999.99) {
+        mostrarAviso("Informe um valor unitário válido.");
+        precoInput.focus();
+        return;
+      }
+
+      const qtdTotalNoCarrinho = carrinho.reduce((total, item) => total + (item.ean === ean ? item.qtd : 0), qtd);
+      if (qtdTotalNoCarrinho > produtoAtual.saldo) {
+        mostrarAviso(`Saldo insuficiente (${produtoAtual.saldo} un) para ${produtoAtual.descricao}.`);
+        return;
+      }
+
+      const ultimo = carrinho.at(-1);
+      if (ultimo?.ean === ean && ultimo.preco_unitario === preco) {
+        ultimo.qtd += qtd;
+      } else {
+        carrinho.push({
+          ean: produtoAtual.ean,
+          descricao: produtoAtual.descricao,
+          qtd: qtd,
+          preco_unitario: preco,
+        });
+      }
+
+      renderCarrinho();
+      eanInput.value = "";
+      qtdInput.value = "1";
+      limparProduto();
+      eanInput.focus();
+    }
+
+    btnAdd.addEventListener("click", adicionarItem);
+    precoInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        adicionarItem();
+      }
+    });
+
+    iniciarEnvioLista(formFinalizar, itensJsonInput, () => carrinho, (msg) => {
+      mostrarAviso(msg);
+      if (msg) avisoLocal.scrollIntoView({ block: "nearest" });
+    }, "Adicione pelo menos um item ao carrinho.");
+  </script>
+{% endblock %}

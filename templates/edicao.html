@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Editar Produto - SisStock{% endblock %}
+{% block content %}
+  <div class="barra-acoes">
+    <h1>{{ produto.descricao }}</h1>
+    <a class="btn-link" href="{{ url_for('estoque') }}">Voltar ao estoque</a>
+  </div>
+  <p data-atualizacao="saldo-produto">
+    <span data-produto-status="{{ 'ativo' if produto.status else 'inativo' }}">
+      Código {{ produto.codigo_barras }} · {{ produto.fisico }} em estoque · {{ produto.reservado }} reservados · {{ produto.disponivel if produto.status else 0 }} disponíveis
+      {% if not produto.status %} · Inativo{% endif %}
+    </span>
+  </p>
+  <div class="acoes-produto">
+  <section class="card" style="margin-top: 16px;">
+    <h2>Editar produto</h2>
+    <form method="post" action="{{ url_for('editar', codigo=produto.codigo_barras) }}" class="form-grid campos-acoes">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Descrição <input type="text" name="descricao" value="{{ produto.descricao }}" maxlength="150" required></label>
+      <label>Categoria <input type="text" name="categoria" value="{{ produto.categoria }}" maxlength="50" required></label>
+      <label>Preço de venda <input type="text" name="preco_venda" inputmode="decimal" value="{{ '%.2f'|format(produto.preco_venda) }}" required></label>
+      <label>Estoque mínimo <input type="number" name="estoque_minimo" value="{{ produto.estoque_minimo }}" min="0" max="2147483647" required></label>
+      <button type="submit">Salvar alterações</button>
+    </form>
+  </section>
+
+  <section class="card" style="margin-top: 16px;">
+    <h2>Ajuste de estoque</h2>
+    <p class="texto-auxiliar">Use uma quantidade positiva para acrescentar unidades ou negativa para retirar. Os acréscimos usam o custo unitário da última entrada.</p>
+    <form method="post" action="{{ url_for('ajuste', codigo=produto.codigo_barras) }}" class="form-grid campos-acoes">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Quantidade <input type="number" name="delta_qtd" min="-2147483648" max="2147483647" required></label>
+      <label>Justificativa <input type="text" name="justificativa" maxlength="500" required></label>
+      <button type="submit" class="btn-warn">Registrar ajuste</button>
+    </form>
+  </section>
+
+  <section class="card" style="margin-top: 16px;">
+    <h2>Inativação</h2>
+    <form method="post" action="{{ url_for('inativar', codigo=produto.codigo_barras) }}" class="form-grid campos-acoes">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label><input type="checkbox" name="confirmar" value="sim" required> Confirmo a inativação deste produto</label>
+      <button type="submit" class="btn-del">Inativar produto</button>
+    </form>
+  </section>
+  </div>
+{% endblock %}

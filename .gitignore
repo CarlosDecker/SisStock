@@ -1,0 +1,24 @@
+# Variáveis de ambiente e senhas
+.env
+.env.*
+.sisstock/
+
+# Ambientes virtuais Python
+venv/
+.venv/
+env/
+
+# Cache e arquivos compilados do Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Bancos locais antigos (caso ainda tenha sobrado algum)
+*.db
+*.sqlite
+*.sqlite3
+
+# Configurações locais de editor / sistema
+.vscode/
+.DS_Store
+Thumbs.db
